@@ -176,14 +176,14 @@ function limb(c, a, b, d, col, w, hl = true) {
 
 /* ---------- weapons ---------- */
 const WEAPONS = {
-  arrow: { name: 'plunger arrows', note: 'Fast and straight. They stick where they land.', g: 1, r: 6, body: 22, head: 45, stick: true },
-  pan: { name: 'a frying pan', note: 'Big and heavy, so it is hard to dodge.', g: 1, r: 14, body: 28, head: 42 },
+  arrow: { m: 0.9, name: 'plunger arrows', note: 'Fast and straight. They stick where they land.', g: 1, r: 6, body: 22, head: 45, stick: true },
+  pan: { m: 1.35, name: 'a frying pan', note: 'Big and heavy, so it is hard to dodge.', g: 1, r: 14, body: 28, head: 42 },
   bomb: { name: 'coconut bombs', note: 'They go boom, so a near miss still counts.', g: 1, r: 11, body: 32, head: 32, splash: 140 },
-  snow: { name: 'snowballs', note: 'Tap while it flies to split it in three.', g: 1, r: 9, body: 20, head: 34, special: 'split', tip: 'Tap now to split it in three!' },
+  snow: { m: 0.8, name: 'snowballs', note: 'Tap while it flies to split it in three.', g: 1, r: 9, body: 20, head: 34, special: 'split', tip: 'Tap now to split it in three!' },
   star: { name: 'wishing stars', note: 'Tap while it flies to make it dive.', g: 1, r: 11, body: 24, head: 40, special: 'dive', tip: 'Tap now to make it dive!' },
-  rocket: { name: 'toy rockets', note: 'Tap while it flies to fire the booster.', g: 1, r: 9, body: 24, head: 38, special: 'boost', tip: 'Tap now to fire the booster!' },
-  ball: { name: 'bouncy balls', note: 'They bounce twice before they stop.', g: 1, r: 10, body: 20, head: 34, bounce: 2 },
-  disc: { name: 'a gliding shield', note: 'It glides, so throw it flatter than you think.', g: 0.62, r: 12, body: 22, head: 38 },
+  rocket: { m: 1.25, name: 'toy rockets', note: 'Tap while it flies to fire the booster.', g: 1, r: 9, body: 24, head: 38, special: 'boost', tip: 'Tap now to fire the booster!' },
+  ball: { m: 0.9, name: 'bouncy balls', note: 'They bounce twice before they stop.', g: 1, r: 10, body: 20, head: 34, bounce: 2 },
+  disc: { m: 1.1, name: 'a gliding shield', note: 'It glides, so throw it flatter than you think.', g: 0.62, r: 12, body: 22, head: 38 },
 };
 /* ---------- three.js scene ---------- */
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true });
@@ -195,7 +195,7 @@ Object.assign(sunL.shadow.camera, { left: -1100, right: 1100, top: 900, bottom: 
 const figG = new THREE.Group(), projG = new THREE.Group(), stuckGrp = new THREE.Group(), targetGrp = new THREE.Group(), skyG = new THREE.Group();
 scene.add(hemi, sunL, sunL.target, figG, projG, stuckGrp, targetGrp, skyG);
 scene.fog = new THREE.Fog(0xffffff, 2000, 9000);
-const GEO = { sph: new THREE.SphereGeometry(1, 22, 16), cyl: new THREE.CylinderGeometry(1, 1, 1, 18), cone: new THREE.ConeGeometry(1, 1, 18), box: new THREE.BoxGeometry(1, 1, 1), hemi: new THREE.SphereGeometry(1, 22, 8, 0, PI * 2, 0, PI / 2), ico: new THREE.IcosahedronGeometry(1, 0) };
+const GEO = { sph: new THREE.SphereGeometry(1, 22, 16), cyl: new THREE.CylinderGeometry(1, 1, 1, 18), cone: new THREE.ConeGeometry(1, 1, 18), box: new THREE.BoxGeometry(1, 1, 1), taper: new THREE.CylinderGeometry(0.85, 1.2, 1, 18), hemi: new THREE.SphereGeometry(1, 22, 8, 0, PI * 2, 0, PI / 2), ico: new THREE.IcosahedronGeometry(1, 0) };
 { const sh = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 6.5 : 15, an = PI / 2 + i * PI / 5; sh[i ? 'lineTo' : 'moveTo'](Math.cos(an) * r, Math.sin(an) * r); } GEO.star = new THREE.ExtrudeGeometry(sh, { depth: 6, bevelEnabled: false }); GEO.star.translate(0, 0, -3); }
 const SHARED = new Set(Object.values(GEO)), MATS = {}, OUT = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
 function mat(c, kind) {
@@ -371,40 +371,50 @@ function ik(a, b, l1, l2, s) {
   return [a[0] + ux * k - uy * h * s, a[1] + uy * k + ux * h * s];
 }
 function pose(p, a) {
-  const f = p.face, fy = ground(p.x), t = T + p.i * 1.7, bow = p.chr.w === 'arrow';
-  const win = p.mood === 'win', jump = win ? Math.abs(Math.sin(T * 6)) * 24 : 0, bob = win ? 0 : Math.sin(t * 3) * 1.5;
-  let lx = 1, ly = 0, pw = 0, lean = 0;
-  if (a) { lx = a.ux * f; ly = a.uy; pw = a.pow; lean = -0.08 - 0.12 * pw; }
+  const f = p.face, fy = ground(p.x), t = T + p.i * 1.7, bow = p.chr.w === 'arrow', cr = p.crouch || 0;
+  const win = p.mood === 'win', cheer = p.cheerT > 0;
+  const jump = win ? Math.abs(Math.sin(T * 6)) * 24 : cheer ? Math.abs(Math.sin(p.cheerT * 9)) * 14 : 0;
+  const bob = win || cheer ? 0 : Math.sin(t * 3) * 1.5;
+  let lx = 1, ly = 0, pw = 0, lean = Math.sin(t * 0.9) * 0.02 + cr * 0.45, back = 0, sink = cr * 20, shiver = 0, k = -1;
+  if (a) { lx = a.ux * f; ly = a.uy; pw = a.pow; lean = bow ? -0.05 - 0.12 * pw : -0.1 - 0.22 * pw; back = 12 * pw; sink = 4 * pw; shiver = pw > 0.85 ? Math.sin(T * 70) * 1.2 : 0; }
+  else if (p.throwT > 0 && p.last) { k = 1 - p.throwT / 0.45; lean = (bow ? -0.12 : 0.38) * Math.sin(PI * Math.min(1, k * 1.3)); back = 8 * (1 - k); }
   const L = {};
-  L.hip = [0, -42 + bob - jump];
+  L.hip = [Math.sin(t * 0.9) * 1.5 - back * 0.35, -42 + bob - jump + sink];
   L.neck = [L.hip[0] + 36 * Math.sin(lean), L.hip[1] - 36 * Math.cos(lean)];
-  const hl = lean * 0.4 + (a ? clamp(-ly, -0.3, 1) * 0.3 * -1 : Math.sin(t * 1.3) * 0.04);
+  const hl = lean * 0.4 + (a ? clamp(-ly, -0.3, 1) * -0.3 : Math.sin(t * 1.3) * 0.04);
   L.head = [L.neck[0] + 22 * Math.sin(hl) + 2, L.neck[1] - 22 * Math.cos(hl)];
-  L.ftB = [-10, -jump * 0.8]; L.ftF = [11, -jump];
+  L.ftB = [-10 - back, -jump * 0.8]; L.ftF = [11 + (k >= 0 && !bow ? 8 * Math.sin(PI * k) : 0), -jump];
   L.knB = ik(L.hip, L.ftB, 21, 21, -1); L.knF = ik(L.hip, L.ftF, 21, 21, -1);
   const sh = [L.neck[0], L.neck[1] + 5];
-  if (a) {
-    if (bow) { L.haF = [sh[0] + lx * 33, sh[1] + ly * 33]; L.haB = [sh[0] + lx * (12 - 20 * pw), sh[1] + ly * (12 - 20 * pw)]; }
-    else { L.haF = [sh[0] - lx * (8 + 20 * pw), sh[1] - ly * (8 + 20 * pw) - 12]; L.haB = [sh[0] + lx * 28, sh[1] + ly * 28]; }
-  } else if (p.throwT > 0 && p.last) {
-    const k = 1 - p.throwT / 0.3, tx = p.last.ux * f, ty = p.last.uy;
-    L.haF = [sh[0] + tx * 33, sh[1] + ty * 33 + k * 16]; L.haB = [sh[0] - 8, sh[1] + 28];
-  } else if (win) {
+  if (a) { // wind-up: the harder the pull, the further back the throwing arm goes
+    if (bow) { L.haF = [sh[0] + lx * 33, sh[1] + ly * 33]; L.haB = [sh[0] + lx * (12 - 20 * pw) + shiver, sh[1] + ly * (12 - 20 * pw)]; }
+    else { L.haF = [sh[0] - lx * (8 + 20 * pw) + shiver, sh[1] - ly * (8 + 20 * pw) - 12]; L.haB = [sh[0] + lx * 28, sh[1] + ly * 28]; }
+  } else if (k >= 0) { // release and follow-through
+    const tx = p.last.ux * f, ty = p.last.uy, pp = p.last.pow;
+    if (bow) { const r = Math.min(1, k * 5); L.haF = [sh[0] + tx * 33, sh[1] + ty * 33]; L.haB = [sh[0] + tx * (12 - 20 * pp) * (1 - r) - 6 * r, sh[1] + ty * (12 - 20 * pp) * (1 - r) + 22 * r]; }
+    else {
+      const w0 = [sh[0] - tx * (8 + 20 * pp), sh[1] - ty * (8 + 20 * pp) - 12], w1 = [sh[0] + tx * 34, sh[1] + ty * 34], u = Math.min(1, k / 0.3), d = Math.max(0, (k - 0.3) / 0.7);
+      L.haF = [w0[0] + (w1[0] - w0[0]) * u, w0[1] + (w1[1] - w0[1]) * u - 16 * Math.sin(PI * u) + d * 26]; L.haB = [sh[0] - 10, sh[1] + 26];
+    }
+  } else if (win || cheer) {
     L.haF = [sh[0] + 14, sh[1] - 30 + Math.sin(T * 12) * 6]; L.haB = [sh[0] - 14, sh[1] - 30 - Math.sin(T * 12) * 6];
+  } else if (p.flinch > 0.15) { // bracing as a shot comes in
+    const c = Math.min(1, p.flinch / 0.3); L.haF = [sh[0] + 9 + (L.head[0] + 12 - sh[0] - 9) * c, sh[1] + 32 + (L.head[1] - 6 - sh[1] - 32) * c]; L.haB = [sh[0] - 7 + (L.head[0] - 2 - sh[0] + 7) * c, sh[1] + 32 + (L.head[1] - 12 - sh[1] - 32) * c];
   } else {
-    const sw = Math.sin(t * 3) * 1.5; L.haF = [sh[0] + 9 + sw, sh[1] + 32]; L.haB = [sh[0] - 7 - sw, sh[1] + 32];
+    const sw = Math.sin(t * 3) * 1.5; L.haF = [sh[0] + 9 + sw + cr * 10, sh[1] + 32 - cr * 4]; L.haB = [sh[0] - 7 - sw + cr * 6, sh[1] + 32 - cr * 4];
   }
   L.elF = ik(sh, L.haF, 18, 18, L.haF[0] >= sh[0] ? 1 : -1); L.elB = ik(sh, L.haB, 18, 18, L.haB[0] >= sh[0] ? 1 : -1);
   const J = {}; for (const n of JN) J[n] = [p.x + f * L[n][0], fy + L[n][1]];
   return J;
 }
 const HSTEP = 1 / 120;
-function startRag(p, ivx, ivy) {
-  ivx = clamp(ivx, -560, 560); ivy = clamp(ivy, -520, 200);
-  if (p.rag) { for (const n of JN) { const q = p.rag.pts[n]; q.px -= ivx * HSTEP * 0.6; q.py -= ivy * HSTEP * 0.6; } p.rag.t = Math.min(p.rag.t, 0.4); return; }
+function startRag(p, ivx, ivy, hx, hy) {
+  ivx = clamp(ivx, -760, 760); ivy = clamp(ivy, -640, 250);
+  const w = n => { if (hx === undefined) return n === 'head' ? 1.3 : n === 'hip' ? 0.8 : 1; const j = p.J[n], d = Math.hypot(j[0] - hx, j[1] - hy); return 0.45 + 1.15 * Math.exp(-((d / 52) ** 2)); };
+  if (p.rag) { for (const n of JN) { const q = p.rag.pts[n], s = w(n) * 0.6; q.px -= ivx * HSTEP * s; q.py -= ivy * HSTEP * s; } p.rag.t = Math.min(p.rag.t, 0.4); return; }
   const pts = {};
-  for (const n of JN) { const j = p.J[n], s = n === 'head' ? 1.3 : n === 'hip' ? 0.8 : n[0] === 'f' ? 0.6 : 1; pts[n] = { x: j[0], y: j[1], px: j[0] - ivx * s * HSTEP, py: j[1] - ivy * s * HSTEP }; }
-  p.rag = { pts, t: 0, acc: 0, thud: false }; p.up = null;
+  for (const n of JN) { const j = p.J[n], s = w(n); pts[n] = { x: j[0], y: j[1], px: j[0] - ivx * s * HSTEP, py: j[1] - ivy * s * HSTEP }; }
+  p.rag = { pts, t: 0, acc: 0, thud: false }; p.up = null; p.flinch = 0;
 }
 function simRag(p, dt) {
   const r = p.rag; r.t += dt; r.acc += dt;
@@ -415,16 +425,22 @@ function simRag(p, dt) {
       for (const s of STICKS) { const a = r.pts[s[0]], b = r.pts[s[1]], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.001, k = (d - s[2]) / d * 0.5; a.x += dx * k; a.y += dy * k; b.x -= dx * k; b.y -= dy * k; }
       for (const n of JN) {
         const q = r.pts[n], rr = n === 'head' ? 21 : n === 'hip' || n === 'neck' ? 13 : 6, gy = ground(q.x) - rr;
-        if (q.y > gy) { const vy = q.y - q.py; q.y = gy; q.py = q.y + vy * 0.25; q.px = q.x - (q.x - q.px) * 0.8; if (n === 'hip' && vy > 2.2 && !r.thud) { r.thud = true; sfx.thud(); burst(q.x, gy + rr, 8, dustCols(), 120); } }
+        if (q.y > gy) { const vy = q.y - q.py; q.y = gy; q.py = q.y + vy * 0.32; q.px = q.x - (q.x - q.px) * 0.86; if (n === 'hip' && vy > 2.2 && !r.thud) { r.thud = true; sfx.thud(); burst(q.x, gy + rr, 8, dustCols(), 120); } }
       }
     }
   }
 }
 function refresh(p) {
   if (p.rag) { const J = {}; for (const n of JN) J[n] = [p.rag.pts[n].x, p.rag.pts[n].y]; p.J = J; return; }
-  const P = pose(p, state === 'aim' && p.i === turn ? aim : null);
-  if (p.up) { const k = clamp(p.up.t / 0.45, 0, 1), e = k * k * (3 - 2 * k); for (const n of JN) { const a = p.up.from[n]; P[n] = [a[0] + (P[n][0] - a[0]) * e, a[1] + (P[n][1] - a[1]) * e]; } }
-  p.J = P;
+  const e = x => x * x * (3 - 2 * x);
+  if (p.up) { // roll onto the feet in a crouch, then straighten
+    const k = clamp(p.up.t / 0.75, 0, 1); p.crouch = k < 0.5 ? 1 : 1 - e((k - 0.5) * 2);
+    const P = pose(p, null), b = e(Math.min(1, k * 2));
+    for (const n of JN) { const a = p.up.from[n]; P[n] = [a[0] + (P[n][0] - a[0]) * b, a[1] + (P[n][1] - a[1]) * b]; }
+    p.J = P; return;
+  }
+  p.crouch = p.flinch;
+  p.J = pose(p, state === 'aim' && p.i === turn ? aim : null);
 }
 function standUp(p) {
   const from = p.J; p.x = clamp(p.rag.pts.hip.x, p.lo, p.hi); p.rag = null; p.up = { from, t: 0 }; p.mood = 'idle';
@@ -439,21 +455,25 @@ function eyes3(h, x, y, z, o = {}) {
     else { mk(e, 'sph', '#ffffff', 5.6, 6, 4, 0, 0, 0, { t: 1.3 }); mk(e, 'sph', INK, 2.9, 3.2, 2.2, 2.2, 0, 2.6 * s, { ol: false }); }
   }
 }
+function face3(h, mx, my) {
+  h.userData.brows = h.userData.eyes.map(e => mk(h, 'box', INK, 10, 2.6, 3, e.position.x + 1, e.position.y + 7.6, e.position.z * 0.95, { ol: false }));
+  if (mx !== undefined) h.userData.mouth = mk(h, 'sph', '#7a1f2e', 3, 1.3, 7, mx, my, 0, { ol: false });
+}
 const HEAD3 = {
   ranger(h) {
     mk(h, 'sph', '#2f7d48', 23, 23, 21, -8, 2, 0); mk(h, 'cone', '#2f7d48', 9, 22, 9, -31, 3, 0, { rz: PI / 2 });
-    mk(h, 'sph', '#f6c9a0', 19, 19.5, 20, 5, -2, 0); mk(h, 'sph', '#b5522d', 13, 6, 18, 9, 13, 0, { ol: false, rz: -0.25 }); eyes3(h, 13, -1, 16.5);
+    mk(h, 'sph', '#f6c9a0', 19, 19.5, 20, 5, -2, 0); mk(h, 'sph', '#b5522d', 13, 6, 18, 9, 13, 0, { ol: false, rz: -0.25 }); eyes3(h, 13, -1, 16.5); face3(h, 21.5, -11);
   },
   chef(h) {
     mk(h, 'sph', '#eeb98d', 22, 21, 21, 0, -2, 0); mk(h, 'cyl', '#ffffff', 17, 13, 17, 0, 20, 0);
     [[-11, 31, 0, 11], [11, 31, 0, 11], [0, 36, 0, 13], [0, 31, 10, 10], [0, 31, -10, 10]].forEach(p => mk(h, 'sph', '#ffffff', p[3], p[3], p[3], p[0], p[1], p[2]));
     mk(h, 'sph', '#eeb98d', 5, 4.5, 5, 22, -5, 0, { t: 1.5 }); mk(h, 'sph', '#4a2c1a', 9, 3.2, 4, 17, -11, 7, { ol: false, rz: -0.3 }); mk(h, 'sph', '#4a2c1a', 9, 3.2, 4, 17, -11, -7, { ol: false, rz: -0.3 });
-    eyes3(h, 11, 3, 17.5);
+    eyes3(h, 11, 3, 17.5); face3(h, 19, -16);
   },
   parrot(h) {
     mk(h, 'sph', '#35b56a', 23, 22, 22); mk(h, 'sph', '#ffffff', 9, 8, 3, 9, -3, 20, { ol: false }); mk(h, 'sph', '#ffffff', 9, 8, 3, 9, -3, -20, { ol: false });
     mk(h, 'cone', '#ffd23f', 9, 24, 9, 27, -5, 0, { rz: -PI / 2 - 0.5 }); mk(h, 'cone', '#2f3f75', 31, 17, 31, 0, 25, 0); mk(h, 'sph', '#ffd23f', 3.6, 3.6, 3.6, 0, 34, 0, { ol: false });
-    eyes3(h, 9, 4, 19.5);
+    eyes3(h, 9, 4, 19.5); face3(h);
   },
   penguin(h) {
     mk(h, 'sph', '#2f3f75', 23, 22, 22); mk(h, 'sph', '#ffffff', 17, 17, 19, 9, -3, 0, { ol: false }); mk(h, 'cone', '#ff9f1c', 6, 18, 6, 29, -8, 0, { rz: -PI / 2 });
@@ -463,7 +483,7 @@ const HEAD3 = {
   unicorn(h) {
     mk(h, 'sph', '#ff5d8f', 10, 10, 10, -16, 12, 0); mk(h, 'sph', '#ffd23f', 10, 10, 10, -22, -3, 0); mk(h, 'sph', '#4ecbff', 9, 9, 9, -18, -17, 0);
     mk(h, 'cone', '#ffd23f', 5, 30, 5, 11, 35, 0, { rz: -0.3 }); mk(h, 'cone', '#ffb3d1', 5, 14, 5, -5, 25, 9); mk(h, 'cone', '#ffb3d1', 5, 14, 5, -5, 25, -9);
-    mk(h, 'sph', '#ffb3d1', 23, 22, 22); mk(h, 'sph', '#ffe3ef', 11, 9, 10, 17, -7, 0, { t: 1.5 }); eyes3(h, 8, 4, 20);
+    mk(h, 'sph', '#ffb3d1', 23, 22, 22); mk(h, 'sph', '#ffe3ef', 11, 9, 10, 17, -7, 0, { t: 1.5 }); eyes3(h, 8, 4, 20); face3(h, 26.5, -10);
   },
   robot(h) {
     mk(h, 'cyl', '#5d6f85', 1.6, 15, 1.6, 0, 29, 0, { t: 1.2 }); mk(h, 'sph', '#ff5d5d', 5, 5, 5, 0, 39, 0);
@@ -474,7 +494,7 @@ const HEAD3 = {
   fox(h) {
     mk(h, 'cone', '#f58a2c', 8, 20, 8, -6, 27, 11); mk(h, 'cone', '#f58a2c', 8, 20, 8, -6, 27, -11);
     mk(h, 'sph', '#f58a2c', 23, 22, 22); mk(h, 'sph', '#fff1d6', 11, 8.5, 10, 17, -7, 0, { t: 1.5 }); mk(h, 'sph', INK, 3.6, 3.2, 3.6, 27.5, -4, 0, { ol: false });
-    eyes3(h, 9, 4, 19.8);
+    eyes3(h, 9, 4, 19.8); face3(h, 26, -11);
   },
   knight(h) {
     mk(h, 'sph', '#e63950', 16, 9, 6, -12, 26, 0, { rz: 0.5 }); mk(h, 'sph', '#b8c4d6', 23, 23, 22);
@@ -487,23 +507,23 @@ function buildFig(p) {
   const seg = (n, c, r, z) => { f.s[n] = { m: mk(G, 'cyl', c, r, 1, r, 0, 0, z, { oy: 1, t: 1.8 }), z }; };
   const jt = (n, c, rx, ry, rz, z) => { f.j[n] = { m: mk(G, 'sph', c, rx, ry, rz, 0, 0, z, { t: 1.8 }), z }; };
   seg('aB1', dk(k.sleeve), 4.6, -12); seg('aB2', dk(k.sleeve), 4.6, -12); seg('lB1', dk(k.pants), 5.2, -7); seg('lB2', dk(k.pants), 5.2, -7);
-  jt('elB', dk(k.sleeve), 4.6, 4.6, 4.6, -12); jt('knB', dk(k.pants), 5.2, 5.2, 5.2, -7); jt('haB', dk(k.hand), 5.8, 5.8, 5.8, -12); jt('ftB', dk(k.shoe), 9.5, 6, 6.5, -7);
+  jt('elB', dk(k.sleeve), 4.6, 4.6, 4.6, -12); jt('knB', dk(k.pants), 5.2, 5.2, 5.2, -7); jt('haB', dk(k.hand), 7, 7, 7, -12); jt('ftB', dk(k.shoe), 11, 6.5, 7.5, -7);
   // tail sits behind the body
   f.tail = new THREE.Group(); G.add(f.tail);
   if (p.chr.tail === 'fox') { mk(f.tail, 'sph', '#f58a2c', 10, 21, 9, -22, 8, 0, { rz: 0.9 }); mk(f.tail, 'sph', '#fff1d6', 7, 8, 6.5, -37, 19, 0, { t: 1.6 }); }
   if (p.chr.tail === 'unicorn') [['#ff5d8f', -16, -8, 0.5, 3], ['#ffd23f', -21, -13, 0.7, 0], ['#4ecbff', -17, -20, 0.4, -3]].forEach(o => mk(f.tail, 'sph', o[0], 5.5, 15, 5.5, o[1], o[2], o[4], { rz: -o[3], t: 1.6 }));
   if (p.chr.tail === 'parrot') { mk(f.tail, 'box', '#ff5d5d', 26, 8, 3, -24, -2, 3, { rz: 0.35, t: 1.4 }); mk(f.tail, 'box', '#3d7bff', 24, 7, 3, -25, -8, -3, { rz: 0.15, t: 1.4 }); }
-  f.s.torso = { m: mk(G, 'cyl', k.top, 13, 1, 11.5, 0, 0, 0, { oy: 1 }), z: 0 };
-  jt('neck', k.top, 13, 13, 11.5, 0); jt('hip', k.top, 13, 13, 11.5, 0);
+  f.s.torso = { m: mk(G, 'taper', k.top, 13, 1, 11.5, 0, 0, 0, { oy: 1 }), z: 0 };
+  jt('neck', k.top, 15.6, 15.6, 13.8, 0); jt('hip', k.top, 11, 11, 9.8, 0);
   const det = p.chr.detail;
   if (det === 'belly') f.d.belly = mk(G, 'sph', p.chr.belly, 7, 15, 10.5, 0, 0, 0, { ol: false });
   if (det === 'light') f.d.light = mk(G, 'sph', '#5ff0ff', 4.5, 4.5, 4.5, 0, 0, 0, { kind: 'glow' });
-  if (det === 'belt') { f.d.belt = mk(G, 'cyl', '#5a3a22', 13.9, 5, 12.4, 0, 0, 0, { ol: false }); f.d.buckle = mk(G, 'sph', '#ffd23f', 3, 3, 3, 0, 0, 0, { ol: false }); }
+  if (det === 'belt') { f.d.belt = mk(G, 'cyl', '#5a3a22', 12.7, 5, 11.3, 0, 0, 0, { ol: false }); f.d.buckle = mk(G, 'sph', '#ffd23f', 3, 3, 3, 0, 0, 0, { ol: false }); }
   if (det === 'buttons') f.d.btn = [mk(G, 'sph', INK, 2, 2, 2, 0, 0, 0, { ol: false }), mk(G, 'sph', INK, 2, 2, 2, 0, 0, 0, { ol: false })];
   if (p.chr.id === 'chef' || p.chr.id === 'fox') f.d.scarf = mk(G, 'sph', '#e63950', 14, 5, 12.5, 0, 0, 0, { t: 1.4 });
-  seg('lF1', k.pants, 5.2, 7); seg('lF2', k.pants, 5.2, 7); jt('knF', k.pants, 5.2, 5.2, 5.2, 7); jt('ftF', k.shoe, 9.5, 6, 6.5, 7);
+  seg('lF1', k.pants, 5.2, 7); seg('lF2', k.pants, 5.2, 7); jt('knF', k.pants, 5.2, 5.2, 5.2, 7); jt('ftF', k.shoe, 11, 6.5, 7.5, 7);
   f.head = new THREE.Group(); HEAD3[p.chr.id](f.head); G.add(f.head);
-  seg('aF1', k.sleeve, 4.6, 12); seg('aF2', k.sleeve, 4.6, 12); jt('elF', k.sleeve, 4.6, 4.6, 4.6, 12); jt('haF', k.hand, 5.8, 5.8, 5.8, 12);
+  seg('aF1', k.sleeve, 4.6, 12); seg('aF2', k.sleeve, 4.6, 12); jt('elF', k.sleeve, 4.6, 4.6, 4.6, 12); jt('haF', k.hand, 7, 7, 7, 12);
   f.held = buildWeapon(p.chr.w); f.held.visible = false; G.add(f.held);
   if (p.chr.w === 'arrow') {
     f.bow = new THREE.Mesh(new THREE.TorusGeometry(28, 2, 8, 20, 2.1), mat('#b06a2c', 'toon')); f.bow.castShadow = true; G.add(f.bow);
@@ -525,7 +545,7 @@ function syncFig(p) {
   if (d.belly) { const m = at(20); put(d.belly, m[0] + fw[0] * 7, m[1] + fw[1] * 7, 0); d.belly.rotation.z = ta; }
   if (d.light) { const m = at(16); put(d.light, m[0] + fw[0] * 6, m[1] + fw[1] * 6, 10); const s = Math.sin(t * 5) > 0 ? 1 : 0.7; d.light.scale.set(4.5 * s, 4.5 * s, 4.5 * s); }
   if (d.belt) { const m = at(31); put(d.belt, m[0], m[1], 0); d.belt.rotation.z = ta; put(d.buckle, m[0] + fw[0] * 11, m[1] + fw[1] * 11, 6); }
-  if (d.btn) d.btn.forEach((b, i) => { const m = at(10 + i * 13); put(b, m[0] + fw[0] * 7, m[1] + fw[1] * 7, 9.5); });
+  if (d.btn) d.btn.forEach((b, i) => { const m = at(10 + i * 13); put(b, m[0] + fw[0] * 9, m[1] + fw[1] * 9, 10.5); });
   if (d.scarf) { const m = at(2); put(d.scarf, m[0], m[1], 0); d.scarf.rotation.z = ta; }
   put(f.tail, J.hip[0], J.hip[1], -2); f.tail.rotation.z = ta; f.tail.scale.x = fc;
   put(f.head, J.head[0], J.head[1], 0); f.head.rotation.z = -(Math.atan2(J.head[1] - J.neck[1], J.head[0] - J.neck[0]) + PI / 2); f.head.scale.x = fc;
@@ -534,6 +554,9 @@ function syncFig(p) {
   // weapon in hand, bow and string
   const a = state === 'aim' && p.i === turn && !p.rag ? aim : null, bow = !!f.bow;
   f.held.visible = !!a;
+  const ud = f.head.userData, yell = p.throwT > 0, glad = p.mood === 'win' || p.cheerT > 0, hurt = p.mood === 'hit' || p.mood === 'lose';
+  if (ud.brows) for (const b of ud.brows) b.rotation.z = a || yell ? -0.45 : hurt ? 0.35 : glad ? 0.15 : 0;
+  if (ud.mouth) { if (yell || glad) ud.mouth.scale.set(3.6, 5.2, 7); else if (hurt) ud.mouth.scale.set(3, 3.2, 4.5); else ud.mouth.scale.set(3, 1.3, a ? 5.5 : 7); }
   if (a) {
     const an = Math.atan2(a.uy, a.ux);
     if (bow) put(f.held, J.haB[0] + a.ux * 24, J.haB[1] + a.uy * 24, 13); else put(f.held, J.haF[0], J.haF[1] - 4, 14);
@@ -558,7 +581,7 @@ function syncFig(p) {
 
 /* ---------- game setup ---------- */
 function mkPlayer(i, x, name) {
-  return { i, chr: CHARS[setup.pick[i]], name, x, face: i ? -1 : 1, hp: 100, mood: 'idle', moodT: 0, rag: null, up: null, last: null, throwT: 0, kb: null, stuck: [], lo: 0, hi: 0, J: null,
+  return { i, chr: CHARS[setup.pick[i]], name, x, face: i ? -1 : 1, hp: 100, mood: 'idle', moodT: 0, rag: null, up: null, last: null, throwT: 0, flinch: 0, crouch: 0, cheerT: 0, kb: null, stuck: [], lo: 0, hi: 0, J: null,
     isAI: i === 1 && mode === 'cpu', err: [0.16, 0.09, 0.04][setup.level] };
 }
 function buildScene(forMenu) {
@@ -636,7 +659,7 @@ function fire(a) {
   const p = players[turn], w = WEAPONS[p.chr.w], o = shoulder(p, a), sp = 300 + a.pow * 1200;
   clearG(projG);
   projs = [{ x: o[0], y: o[1], vx: a.ux * sp, vy: a.uy * sp, id: p.chr.w, w, spin: 0, trail: [], boostT: 0, bounces: w.bounce || 0, done: false }];
-  p.last = { ux: a.ux, uy: a.uy, pow: a.pow }; p.throwT = 0.3;
+  p.last = { ux: a.ux, uy: a.uy, pow: a.pow }; p.throwT = 0.45;
   aim = null; ai = null; drag = null; state = 'fly'; totalShots++;
   if (R) { R.shots--; hud(); }
   sfx.shoot();
@@ -665,7 +688,8 @@ function applyHit(tg, dmg, label, col, x, y, ivx, ivy, head) {
   burst(x, y, head ? 24 : 14, ['#ffd23f', '#ffffff', '#ff5d8f']);
   say(tg.J.head[0], tg.J.head[1] - 50 - texts.length * 26, label + ' −' + dmg, col);
   hitStop = reduce ? 0 : 0.1; fx.push({ x, y, t: 0, star: true });
-  startRag(tg, ivx, ivy); shake = head ? 12 : 7; sfx.hit(head); focusP = tg; hud();
+  if (tg.hp <= 0) { ivx *= 1.35; ivy = ivy * 1.3 - 140; }
+  startRag(tg, ivx, ivy, x, y); shake = head ? 12 : 7; sfx.hit(head); focusP = tg; hud();
 }
 function explode(q, direct) {
   const { x, y } = q; fx.push({ x, y, t: 0, r: q.w.splash }); sfx.boom(); shake = 14;
@@ -692,7 +716,8 @@ function finishShot() {
   if (!shotHit) {
     if (lastImpact) { const tp = targetPoint(), near = tp && Math.abs(lastImpact[0] - tp[0]) < 130; say(lastImpact[0], lastImpact[1] - 40, near ? 'So close!' : 'Miss!', '#ffffff'); focusP = null; focusPt = lastImpact; }
     if (me.isAI) me.err = Math.max(0.02, me.err * 0.72);
-  }
+    if (mode !== 'range') players[1 - turn].cheerT = 0.9;
+  } else if (mode === 'range' || players[1 - turn].hp > 0) me.cheerT = 0.9;
   if (mode !== 'range' && players[1 - turn].hp <= 0) {
     winner = turn; state = 'over'; overT = 2.6; koT = 1.1; me.mood = 'win'; big = { s: 'Knockout!', t: 0 }; focusP = players[1 - turn]; sfx.win();
     const c = players[1 - turn].J.hip;
@@ -731,8 +756,10 @@ function update(rdt) {
   for (const p of players) {
     if (p.moodT > 0 && (p.moodT -= dt) <= 0 && p.mood === 'hit' && !p.rag) p.mood = 'idle';
     if (p.throwT > 0) p.throwT -= dt;
-    if (p.up && (p.up.t += dt) >= 0.45) p.up = null;
-    if (p.rag) { simRag(p, dt); if (p.hp > 0 && p.rag.t > 1.5 && state !== 'fly') standUp(p); }
+    if (p.up && (p.up.t += dt) >= 0.75) p.up = null;
+    if (p.cheerT > 0) p.cheerT -= dt;
+    { let fl = 0; if (state === 'fly' && p.i !== turn && !p.rag) for (const q of projs) if (!q.done && Math.hypot(q.x - p.x, q.y - (ground(p.x) - 60)) < 300 && (p.x - q.x) * q.vx > 0) fl = 0.35; p.flinch += (fl - p.flinch) * (1 - Math.exp(-dt * 14)); }
+    if (p.rag) { simRag(p, dt); if (p.hp > 0 && p.rag.t > 1.9 && state !== 'fly') standUp(p); }
   }
   if (state === 'aim' && ai) {
     ai.t += dt;
@@ -767,7 +794,7 @@ function update(rdt) {
                 const dx = q.x - o[0], dy = q.y - o[1], co = Math.cos(-an), si = Math.sin(-an);
                 tg.stuck.push({ seg: head ? 'head' : 'torso', lx: dx * co - dy * si, ly: dx * si + dy * co, lr: Math.atan2(q.vy, q.vx) - an });
               }
-              applyHit(tg, dmg, head ? 'Head shot!' : body ? 'Bonk!' : 'Leg shot!', head ? '#ffd23f' : '#ffffff', q.x, q.y, q.vx * 0.45 + Math.sign(q.vx) * 120, -280 + q.vy * 0.12, head);
+              applyHit(tg, dmg, head ? 'Head shot!' : body ? 'Bonk!' : 'Leg shot!', head ? '#ffd23f' : '#ffffff', q.x, q.y, (q.vx * 0.5 + Math.sign(q.vx) * 140) * (q.w.m || 1), -300 + q.vy * 0.15, head);
             }
             break;
           }
